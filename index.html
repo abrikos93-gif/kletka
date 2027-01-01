@@ -128,7 +128,7 @@ pre{font:inherit;white-space:pre-wrap;margin:0 0 12px}
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
 'use strict';
-const COLS=26, ROWS=38, SEASON_DAYS=28, REPS_PER_CELL=10, FORTIFY_AGE=7, KEY='kletka.v1';
+const COLS=26, ROWS=38, SEASON_DAYS=30, REPS_PER_CELL=10, FORTIFY_AGE=7, KEY='kletka.v1';
 const DAY_MS=864e5, STATE_NAMES={1:'Пампингстан',2:'Трёхжимье',3:'Жимград'}, NAME_H=34;
 // Адрес серверной функции. Вне Telegram страница работает как демо с ботом.
 const API=window.KLETKA_API||'https://icmottswwrsfniodyrpe.supabase.co/functions/v1/smart-function';
@@ -758,7 +758,7 @@ $('bNew').onclick=async()=>{
 /* ---------- Обновление ---------- */
 // Telegram держит старую копию страницы. deploy.ps1 вписывает сюда номер сборки;
 // если на сайте сборка новее, страница перезагружается с новым адресом.
-const BUILD='20270101162320';
+const BUILD='20270101162542';
 async function checkUpdate(){
   if(!/^\d+$/.test(BUILD)||pen)return;
   try{
