@@ -129,7 +129,7 @@ pre{font:inherit;white-space:pre-wrap;margin:0 0 12px}
 <script>
 'use strict';
 const COLS=26, ROWS=38, SEASON_DAYS=28, REPS_PER_CELL=10, FORTIFY_AGE=7, KEY='kletka.v1';
-const DAY_MS=864e5, STATE_NAMES={1:'Пампингстан',2:'Трёхжимье'}, NAME_H=34;
+const DAY_MS=864e5, STATE_NAMES={1:'Пампингстан',2:'Трёхжимье',3:'Жимград'}, NAME_H=34;
 // Адрес серверной функции. Вне Telegram страница работает как демо с ботом.
 const API=window.KLETKA_API||'https://icmottswwrsfniodyrpe.supabase.co/functions/v1/smart-function';
 const tg=window.Telegram&&Telegram.WebApp, ONLINE=!!(API&&tg&&tg.initData);
@@ -140,7 +140,7 @@ const NAMES=['Плато Пресса','Мыс Планки','Долина Пр�
 // Карта v2: три полосы от угла до угла, каждая красится только своим упражнением
 const LANES1=[{ex:'Отжимания',short:'отжимания'}];
 const LANES2=[{ex:'Арчер-отжимания',short:'арчер'},{ex:'Даймонд-отжимания',short:'даймонд'},{ex:'Планка, сек',short:'планка'}];
-const EX2=[['Арчер-отжимания',2,0],['Даймонд-отжимания',1.5,1],['Планка, сек',.2,2]];
+const CLASSIC='Классические отжимания';
 const NAMES2=[
   ['Стрелецкая Слобода','Тетива','Лучные Холмы','Колчан','Перевал Лучника'],
   ['Гранёный Кряж','Алмазный Прииск','Трицепс-на-Дону','Ромбовая Долина','Бриллиантовая Бухта'],
@@ -154,7 +154,35 @@ const idx=(x,y)=>y*COLS+x;
 const nbrs=i=>{const x=i%COLS,y=(i/COLS)|0,o=[];if(x>0)o.push(i-1);if(x<COLS-1)o.push(i+1);if(y>0)o.push(i-COLS);if(y<ROWS-1)o.push(i+COLS);return o};
 
 // Версия карты хранится в документе: идущий сезон старой карты не ломается
-const genMap=(seed,v)=>v===2?genMapV2(seed):genMapV1(seed);
+const genMap=(seed,v)=>v===3?genMapV3(seed):v===2?genMapV2(seed):genMapV1(seed);
+function genMapV3(seed){
+  // Два берега симметричны при повороте на 180°. Три моста шириной в две клетки.
+  const r=mulberry(seed),N=COLS*ROWS,mask=Array(N).fill(false),region=Array(N).fill(-1);
+  const names=['Северный Форт','Дельта','Локтевой Мыс','Жимный Ряд','Крепыши','Упорная',
+    'Опорный Вал','Грудная','Плечевой Бор','Трицепск','Ладони','Южный Форт'];
+  const phase=r()*1.5,bridge=5+Math.floor(r()*3);
+  for(let y=0;y<ROWS/2;y++){
+    const edge=Math.max(0,6-y,Math.round(1.5+1.5*Math.cos(y*.55+phase)+r()));
+    const river=11+Math.round(2.5*Math.sin((y-18.5)*(.31+phase*.06)));
+    const crossing=y===bridge||y===bridge+1||y===18;
+    for(let x=edge;x<COLS-edge;x++){
+      if(!crossing&&x>=river&&x<river+4)continue;
+      const i=idx(x,y);
+      mask[i]=mask[N-1-i]=true;
+      const west=x<river+2, band=y<12?0:1;
+      const col=west?+(x>=Math.floor((edge+river)/2)):2+ +(x>=Math.ceil((river+4+COLS-edge)/2));
+      region[i]=band*4+col;region[N-1-i]=11-region[i];
+    }
+  }
+  const regions=names.map((name,id)=>{
+    const cells=[];region.forEach((g,i)=>{if(g===id)cells.push(i)});
+    const cx=cells.reduce((a,i)=>a+i%COLS+.5,0)/cells.length;
+    const cy=cells.reduce((a,i)=>a+Math.floor(i/COLS)+.5,0)/cells.length;
+    return{name,id,cells,cx,cy};
+  });
+  const start=idx(5,ROWS-5);
+  return{v:3,seed,mask,region,regions,lane:mask.map(m=>m?0:-1),starts:[[start],[N-1-start]],lanes:[{ex:CLASSIC,short:'отжимания'}]};
+}
 function genMapV2(seed){
   const r=mulberry(seed),N=COLS*ROWS,mask=new Array(N).fill(false),lane=new Array(N).fill(-1);
   // p: поперёк диагонали (минус — верх-лево), q: вдоль неё от твоего угла (0) к углу друга (1)
@@ -243,11 +271,11 @@ function genMapV1(seed){
 /* ---------- Состояние ---------- */
 const newPlayer=L=>({banks:Array(L).fill(0),carries:Array(L).fill(0),stats:{painted:0,captured:0,lost:0,workouts:0,reps:{}}});
 function newGame(season=1){
-  const seed=(Date.now()&0xffffff)+season, m=genMap(seed,2);
+  const seed=(Date.now()&0xffffff)+season, m=genMap(seed,3);
   const cells={};
   m.starts.forEach((list,o)=>list.forEach(i=>{cells[i]={o,d:0}}));
-  return{season,seed,mapV:2,start:Date.now(),simDays:0,lastDay:0,cells,players:[newPlayer(3),newPlayer(3)],
-    exercises:EX2.map(([name,w,lane])=>({name,w,lane,hidden:false})),over:false};
+  return{season,seed,mapV:3,start:Date.now(),simDays:0,lastDay:0,cells,players:[newPlayer(1),newPlayer(1)],
+    exercises:[{name:CLASSIC,w:1,lane:0,hidden:false}],over:false};
 }
 let G=null, MAP=null;
 // Запас и остаток очков у каждой полосы свои. Старые документы хранили одно число.
@@ -608,6 +636,10 @@ function renderRows(){
     const rep=document.createElement('input');rep.inputMode='numeric';rep.placeholder='0';rep.setAttribute('aria-label',ex.name+', повторы');
     rep.value=draft[ex.name]||'';
     rep.oninput=()=>{draft[ex.name]=Math.max(0,parseInt(rep.value)||0);updateSum()};
+    if(G.mapV===3){
+      row.style.gridTemplateColumns='1fr 92px';
+      row.append(name,rep);$('rows').append(row);return;
+    }
     const w=document.createElement('input');w.inputMode='decimal';w.value=ex.w;w.setAttribute('aria-label',ex.name+', очков за повтор');
     w.oninput=()=>{const v=parseFloat(w.value.replace(',','.'));if(v>0){ex.w=v;save();updateSum()}};
     row.append(name,rep,w);$('rows').append(row);
@@ -632,7 +664,12 @@ function updateSum(){
   $('bLogGo').disabled=!pts.some(Boolean)&&!bankSum(YOU);
 }
 function startPen(){closeSheets();pen=true;undoStack=[];view={...fitView};dirty=true;updateHud()}
-$('bLog').onclick=()=>{draft={};renderRows();openSheet('sLog')};
+$('bLog').onclick=()=>{
+  const classic=G.mapV===3;
+  document.querySelector('#sLog h2').textContent=classic?'Сколько раз отжался?':'Что сделал';
+  document.querySelector('#sLog .heads').hidden=classic;
+  draft={};renderRows();openSheet('sLog');
+};
 $('bLogClose').onclick=closeSheets;
 $('addForm').onsubmit=e=>{e.preventDefault();const n=$('addName').value.trim();
   if(n){const known=G.exercises.find(x=>x.name===n);
@@ -701,27 +738,27 @@ function openStats(){
   if(G.over){const x=owned(YOU),y=owned(FOE);v.textContent=x===y?'Ничья':x>y?`Карта твоя: ${x} против ${y}`:`Карта у соперника (${foeName}): ${y} против ${x}`;v.className='verdict '+(x>y?'b':x<y?'r':'')}
   $('statsTitle').textContent=G.over?`Сезон ${G.season} окончен`:'Итоги';
   $('bNextDay').hidden=G.over||ONLINE;
-  $('lanesRule').hidden=MAP.lanes.length<2;
+  $('lanesRule').hidden=MAP.v===1;
+  if(MAP.v===3)$('lanesRule').textContent='В Жимграде 10 классических отжиманий дают одну клетку. Остаток переносится на следующую тренировку. На другой берег можно пройти по одному из трёх мостов.';
   openSheet('sStats');
 }
 $('bStats').onclick=openStats;$('bStatsClose').onclick=closeSheets;
 $('bNextDay').onclick=()=>{G.simDays++;catchUp();updateHud();dirty=true;if(!G.over)openStats()};
 const ask=m=>new Promise(res=>ONLINE&&tg.showConfirm?tg.showConfirm(m,res):res(confirm(m)));
 $('bNew').onclick=async()=>{
-  if(!G.over&&!await ask('Начать новый сезон? Текущая карта уйдёт в архив.'))return;
+  if(!G.over&&!await ask('Начать новый сезон в Жимграде? У каждого будет одна клетка и нулевой запас.'))return;
   if(!await takePen())return;
-  // Новая карта с полосами; свои веса упражнений переносим по названию
-  const ex=G.exercises;setGame(newGame(G.season+1));
-  for(const e of G.exercises){const old=ex.find(x=>x.name===e.name);if(old)e.w=old.w}
+  const archive=G.mapV===3;
+  setGame(newGame(G.season+1));
   overShown=false;
   closeSheets();updateHud();dirty=true;
-  if(ONLINE)await putPen(true);else save();
+  if(ONLINE)await putPen(archive);else save();
 };
 
 /* ---------- Обновление ---------- */
 // Telegram держит старую копию страницы. deploy.ps1 вписывает сюда номер сборки;
 // если на сайте сборка новее, страница перезагружается с новым адресом.
-const BUILD='20261130102105';
+const BUILD='20270101162320';
 async function checkUpdate(){
   if(!/^\d+$/.test(BUILD)||pen)return;
   try{
@@ -755,11 +792,13 @@ function applyServer(s){
 async function takePen(){
   if(!ONLINE)return true;
   clearTimeout(saveTimer);
-  const ex=G.exercises;
+  const ex=G.exercises,season=G.season;
   try{
     const s=await api('lock');applyServer(s);
     if(!s.locked){toast(`Сейчас рисует ${holderName||foeName}. Карта освободится, когда он положит ручку.`);return false}
-    G.exercises=ex;holding=true;return true;
+    if(G.season!==season){await api('release');toast('Сезон сменился. Открой карту заново.');return false}
+    if(G.mapV!==3)G.exercises=ex;
+    holding=true;return true;
   }catch{toast('Нет связи с сервером, попробуй ещё раз');return false}
 }
 // Сохранения идут строго по очереди, иначе вторая запись придёт со старой версией
@@ -808,10 +847,17 @@ async function boot(){
   if(tg.setHeaderColor)tg.setHeaderColor(PAPER);
   try{
     const s=await api('state');applyServer(s);
-    if(!s.doc){ // Самый первый запуск: карту создаёт тот, кто открыл игру
+    // Однократный переход в Жимград. Под блокировкой повторно проверяем сезон.
+    if(!s.doc||(s.doc.mapV||1)<3){
       const l=await api('lock');
-      if(l.doc){applyServer(l)}
-      else if(l.locked){holding=true;version=l.version;setGame(newGame());await putPen();await refresh()}
+      applyServer(l);
+      if(!l.locked){toast('Карта занята. Повторяю через 5 секунд.');setTimeout(boot,5000);return}
+      if(l.doc&&l.doc.mapV>=3)await api('release');
+      else{
+        holding=true;version=l.version;setGame(newGame(l.doc?l.doc.season+1:1));
+        if(!await putPen()){setTimeout(boot,5000);return}
+        await refresh();
+      }
     }
     ready=true;dirty=true;updateHud();
     setInterval(()=>{
